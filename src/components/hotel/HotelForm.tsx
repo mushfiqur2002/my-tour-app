@@ -7,19 +7,23 @@ import {
     updateHotelListing,
     type HotelInput,
 } from "@//app/actions/hotelActions";
+import ImageUploadField from "@//components/shared/ImageUploadField";
 
 type HotelFormProps = {
     hotelId?: string;
     initialData?: Partial<HotelInput> | null;
+    hotelName: string;
 };
 
-export default function HotelForm({ hotelId, initialData }: HotelFormProps) {
+export default function HotelForm({ hotelId, initialData, hotelName }: HotelFormProps) {
     const router = useRouter();
     const [isPending, startTransition] = useTransition();
     const [error, setError] = useState<string | null>(null);
 
     const [form, setForm] = useState<HotelInput>({
-        hotelName: initialData?.hotelName ?? "",
+        lng: Number(initialData?.lng ?? 0),
+        lat: Number(initialData?.lat ?? 0),
+        hotelName: hotelName,
         roomTitle: initialData?.roomTitle ?? "",
         roomType: initialData?.roomType ?? "deluxe",
         location: initialData?.location ?? "",
@@ -98,11 +102,11 @@ export default function HotelForm({ hotelId, initialData }: HotelFormProps) {
                 <label className="space-y-1">
                     <span className="font-medium text-gray-700">Hotel Name *</span>
                     <input
-                        required
+                        readOnly
                         value={form.hotelName}
                         onChange={(e) => setField("hotelName", e.target.value)}
                         placeholder="Sea Pearl Resort"
-                        className="w-full px-3 py-2 rounded-xl border border-gray-200"
+                        className="w-full px-3 py-2 rounded-xl border border-gray-200 bg-gray-50"
                     />
                 </label>
 
@@ -129,6 +133,30 @@ export default function HotelForm({ hotelId, initialData }: HotelFormProps) {
                         <option value="suite">Suite</option>
                         <option value="family">Family</option>
                     </select>
+                </label>
+
+                <label className="space-y-1">
+                    <span className="font-medium text-gray-700">Lng</span>
+                    <input
+                        type="number"
+                        step="any"
+                        value={form.lng}
+                        onChange={(e) => setField("lng", Number(e.target.value) || 0)}
+                        placeholder="91.9766"
+                        className="w-full px-3 py-2 rounded-xl border border-gray-200"
+                    />
+                </label>
+
+                <label className="space-y-1">
+                    <span className="font-medium text-gray-700">Lat</span>
+                    <input
+                        type="number"
+                        step="any"
+                        value={form.lat}
+                        onChange={(e) => setField("lat", Number(e.target.value) || 0)}
+                        placeholder="21.4272"
+                        className="w-full px-3 py-2 rounded-xl border border-gray-200"
+                    />
                 </label>
 
                 <label className="space-y-1">
@@ -296,15 +324,13 @@ export default function HotelForm({ hotelId, initialData }: HotelFormProps) {
 
             {/* Image & Description */}
             <div className="grid grid-cols-1 gap-4 text-sm">
-                <label className="space-y-1">
-                    <span className="font-medium text-gray-700">Cover Image URL</span>
-                    <input
-                        value={form.imageUrl ?? ""}
-                        onChange={(e) => setField("imageUrl", e.target.value)}
-                        placeholder="https://..."
-                        className="w-full px-3 py-2 rounded-xl border border-gray-200"
-                    />
-                </label>
+                <ImageUploadField
+                    scope="hotel"
+                    label="Cover Image"
+                    value={form.imageUrl ?? ""}
+                    onChange={(url) => setField("imageUrl", url)}
+                    disabled={isPending}
+                />
 
                 <label className="space-y-1">
                     <span className="font-medium text-gray-700">Description</span>

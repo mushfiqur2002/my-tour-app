@@ -14,6 +14,7 @@ import {
     AlertCircle,
     Loader2,
 } from "lucide-react";
+import ImageUploadField from "../shared/ImageUploadField";
 type DriverListingFormProps = {
     initialData?: DriverListingFormData;
     isEditing?: boolean;
@@ -57,6 +58,7 @@ export type DriverListingFormData = {
     phone: string;
     languages: string;
     description: string;
+    imageUrl?: string;
 };
 
 export default function DriverListingForm({ initialData, isEditing = false, onSubmitAction }: DriverListingFormProps) {
@@ -64,7 +66,7 @@ export default function DriverListingForm({ initialData, isEditing = false, onSu
     const [isPending, startTransition] = useTransition();
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
     const [statusMessage, setStatusMessage] = useState<string | null>(null);
-    
+
     const INITIAL_FORM_DATA: DriverListingFormData = {
         pickupPoint: "",
         endPoint: "",
@@ -91,6 +93,7 @@ export default function DriverListingForm({ initialData, isEditing = false, onSu
         phone: "",
         languages: "Bangla, English",
         description: "",
+        imageUrl: ""
     };
 
     const [formData, setFormData] = useState<DriverListingFormData>({
@@ -183,6 +186,7 @@ export default function DriverListingForm({ initialData, isEditing = false, onSu
                         phone: "",
                         languages: "Bangla, English",
                         description: "",
+                        imageUrl:""
                     });
                 }
 
@@ -657,6 +661,21 @@ export default function DriverListingForm({ initialData, isEditing = false, onSu
                         />
                     </div>
                 </section>
+
+                {/* Image & Description */}
+                <div className="grid grid-cols-1 gap-4 text-sm">
+                    <ImageUploadField
+                        scope="hotel"
+                        label="Cover Image"
+                        value={formData.imageUrl ?? ""}
+                        onChange={(url) =>
+                            setFormData((prev) => ({ ...prev, imageUrl: url }))
+                        }
+                        disabled={isPending}
+                    />
+                </div>
+
+
 
                 <button
                     type="submit"

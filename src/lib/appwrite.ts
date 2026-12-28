@@ -1,5 +1,5 @@
 // src/lib/appwrite.ts
-import { Client, Account, Databases, ID, Query } from "node-appwrite";
+import { Client, Account, Databases, Storage, ID, Query } from "node-appwrite";
 import { cookies } from "next/headers";
 
 export const SESSION_COOKIE = "my-appwrite-session";
@@ -11,13 +11,21 @@ function baseClient() {
 }
 
 export function createAdminClient() {
-    const client = baseClient().setKey(process.env.NEXT_PUBLIC_APPWRITE_API_KEY!);
+    const apiKey = process.env.NEXT_PUBLIC_APPWRITE_API_KEY;
+    if (!apiKey) {
+        throw new Error("Missing NEXT_PUBLIC_APPWRITE_API_KEY environment variable.");
+    }
+
+    const client = baseClient().setKey(apiKey);
     return {
         get account() {
             return new Account(client);
         },
         get databases() {
             return new Databases(client);
+        },
+        get storage() {
+            return new Storage(client);
         },
     };
 }

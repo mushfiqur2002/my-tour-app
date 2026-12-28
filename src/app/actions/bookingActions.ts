@@ -1,18 +1,58 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { ID, Permission, Query, Role } from "node-appwrite";
+import { ID, Permission, Query, Role, type Databases } from "node-appwrite";
 import { getSession } from "@//lib/auth";
 import { createAdminClient } from "@//lib/appwrite";
 
+export type ListingType = "vehicle" | "hotel";
+
 function getDbConfig() {
     return {
-        databaseId: process.env.NEXT_PUBLIC_APPWRITE_DATABASE_ID!,
-        listingsId: process.env.NEXT_PUBLIC_APPWRITE_DRIVER_LISTINGS_COLLECTION_ID,
-        requestsId: process.env.NEXT_PUBLIC_APPWRITE_BOOKING_REQUESTS_COLLECTION_ID,
-        hotelsId: process.env.NEXT_PUBLIC_APPWRITE_HOTEL_LISTINGS_COLLECTION_ID
+        databaseId:
+            process.env.APPWRITE_DATABASE_ID ||
+            process.env.NEXT_PUBLIC_APPWRITE_DATABASE_ID!,
+        listingsId:
+            process.env.APPWRITE_DRIVER_LISTINGS_COLLECTION_ID ||
+            process.env.NEXT_PUBLIC_APPWRITE_DRIVER_LISTINGS_COLLECTION_ID!,
+        hotelsId:
+            process.env.APPWRITE_HOTEL_LISTINGS_COLLECTION_ID ||
+            process.env.NEXT_PUBLIC_APPWRITE_HOTEL_LISTINGS_COLLECTION_ID ||
+            "hotel_listings",
+        requestsId:
+            process.env.APPWRITE_BOOKING_REQUESTS_COLLECTION_ID ||
+            process.env.NEXT_PUBLIC_APPWRITE_BOOKING_REQUESTS_COLLECTION_ID!,
+        plansId:
+            process.env.APPWRITE_TRIP_PLANS_COLLECTION_ID ||
+            process.env.NEXT_PUBLIC_APPWRITE_TRIP_PLANS_COLLECTION_ID ||
+            "trip_plans",
     };
 }
+
+// CUSTOMER: Outgoing booking requests sent by the logged-in traveler
+export async function getMyBookingRequests() {
+    const customerId = await getCurrentUserId();
+    if (!customerId) {
+        return { ok: false as const, error: "Not authenticated.", requests: [] };
+    }
+
+    const { databaseId, requestsId } = getDbConfig();
+    const { databases } = await createAdminClient();
+
+    try {
+        const res = await databases.listDocuments(databaseId, requestsId, [
+            Query.equal("customerId", customerId),
+            Query.orderDesc("$createdAt"),
+        ]);
+        return { ok: true as const, requests: res.documents };
+    } catch (err) {
+        return {
+            ok: false as const,
+            error: err instanceof Error ? err.message : "Failed to load bookings.",
+            requests: [],
+        };
+    }
+} 
 
 async function getCurrentUserId(): Promise<string | null> {
     const session = await getSession();
@@ -23,19 +63,67 @@ async function getCurrentUserId(): Promise<string | null> {
     );
 }
 
-export type ListingType = "vehicle" | "hotel";
+function pickPositiveNumber(
+    doc: Record<string, unknown>,
+    keys: string[]
+): number {
+    for (const key of keys) {
+        const raw = doc[key];
+        if (raw === null || raw === undefined || raw === "") continue;
+        const num = Number(raw);
+        if (Number.isFinite(num) && num > 0) return num;
+    }
+    return 0;
+}
+
+function resolveListingPrice(
+    listing: Record<string, unknown>,
+    resolvedType: ListingType,
+    reqDoc: Record<string, unknown>
+): number {
+    if (resolvedType === "hotel") {
+        return pickPositiveNumber(listing, [
+            "pricePerNight",
+            "price_per_night",
+            "roomPrice",
+            "pricePerRoom",
+            "price",
+            "nightlyRate",
+        ]);
+    }
+
+    const bookingType = String(listing.bookingType ?? reqDoc.bookingType ?? "");
+    const vehicleKeys =
+        bookingType === "full_car"
+            ? [
+                "fullCarPrice",
+                "full_car_price",
+                "perSeatPrice",
+                "pricePerSeat",
+                "price",
+            ]
+            : [
+                "perSeatPrice",
+                "per_seat_price",
+                "pricePerSeat",
+                "fullCarPrice",
+                "price",
+            ];
+
+    return pickPositiveNumber(listing, vehicleKeys);
+}
+
 export type SendBookingRequestInput = {
     listingId: string;
-    listingType?: ListingType; // defaults to "vehicle"
+    listingType?: ListingType;
     customerName: string;
     customerPhone: string;
     seatsRequested: number; // seats for vehicle, rooms for hotel
     checkInDate?: string; // required for hotel
-    checkOutDate?: string;
+    checkOutDate?: string; // required for hotel
 };
 
-
-// USER SIDE: Send a booking request
+// USER: Send booking request (vehicle or hotel)
 export async function sendBookingRequest(input: SendBookingRequestInput) {
     const customerId = await getCurrentUserId();
     if (!customerId) {
@@ -74,11 +162,10 @@ export async function sendBookingRequest(input: SendBookingRequestInput) {
     const { databases } = await createAdminClient();
 
     try {
-        const targetCollectionId =
-            listingType === "hotel" ? hotelsId : listingsId;
+        const targetCollectionId = listingType === "hotel" ? hotelsId : listingsId;
         const listing = await databases.getDocument(
             databaseId,
-            targetCollectionId as string,
+            targetCollectionId,
             input.listingId
         );
 
@@ -101,7 +188,7 @@ export async function sendBookingRequest(input: SendBookingRequestInput) {
         const payload: Record<string, unknown> = {
             listingId: input.listingId,
             listingType,
-            driverId: ownerId, // keeps compatibility with your existing dashboard query
+            driverId: ownerId,
             customerId,
             customerName: input.customerName.trim(),
             customerPhone: input.customerPhone.trim(),
@@ -114,20 +201,15 @@ export async function sendBookingRequest(input: SendBookingRequestInput) {
             payload.checkOutDate = input.checkOutDate;
         }
 
-        await databases.createDocument(
-            databaseId,
-            requestsId as string,
-            ID.unique(),
-            payload,
-            [
-                Permission.read(Role.user(customerId)),
-                Permission.read(Role.user(ownerId)),
-                Permission.update(Role.user(ownerId)),
-            ]
-        );
+        await databases.createDocument(databaseId, requestsId, ID.unique(), payload, [
+            Permission.read(Role.user(customerId)),
+            Permission.read(Role.user(ownerId)),
+            Permission.update(Role.user(ownerId)),
+        ]);
 
         revalidatePath("/driver/dashboard");
         revalidatePath("/hotel/dashboard");
+        revalidatePath("/hotelier/dashboard");
         revalidatePath("/booking");
         return { ok: true as const };
     } catch (err) {
@@ -138,32 +220,121 @@ export async function sendBookingRequest(input: SendBookingRequestInput) {
     }
 }
 
-// DRIVER SIDE: Load incoming requests for logged-in driver
-export async function getDriverBookingRequests() {
-    const driverId = await getCurrentUserId();
-    if (!driverId) {
-        return { ok: false as const, error: "Not authenticated.", requests: [] };
+// Helper: Upsert accepted booking into traveler's trip_plans cart
+async function syncAcceptedBookingToPlan(
+    databases: Databases,
+    params: {
+        databaseId: string;
+        plansId: string;
+        userId: string;
+        itemId: string;
+        itemType: ListingType;
+        title: string;
+        subtitle: string;
+        price: number;
+        quantity: number;
+        date: string;
     }
+) {
+    const data = {
+        userId: String(params.userId),
+        itemId: String(params.itemId),
+        itemType: params.itemType,
+        title: String(params.title ?? "").slice(0, 255),
+        subtitle: String(params.subtitle ?? "").slice(0, 255),
+        price: Math.round(Number(params.price) || 0),
+        quantity: Math.max(1, Math.round(Number(params.quantity) || 1)),
+        date: String(params.date ?? ""),
+    };
 
-    const { databaseId, requestsId } = getDbConfig();
-    const { databases } = await createAdminClient();
-
+    let existingDocs: { $id: string }[] = [];
     try {
-        const res = await databases.listDocuments(databaseId, requestsId as string, [
-            Query.equal("driverId", driverId),
-            Query.orderDesc("$createdAt"),
-        ]);
-        return { ok: true as const, requests: res.documents };
-    } catch (err) {
-        return {
-            ok: false as const,
-            error: err instanceof Error ? err.message : "Failed to load requests.",
-            requests: [],
-        };
+        const existing = await databases.listDocuments(
+            params.databaseId,
+            params.plansId,
+            [
+                Query.equal("userId", data.userId),
+                Query.equal("itemType", data.itemType),
+                Query.equal("itemId", data.itemId),
+                Query.limit(1),
+            ]
+        );
+        existingDocs = existing.documents;
+    } catch {
+        // Fallback if compound indexes aren't created yet
+        const fallback = await databases.listDocuments(
+            params.databaseId,
+            params.plansId,
+            [Query.equal("userId", data.userId), Query.limit(100)]
+        );
+        existingDocs = fallback.documents.filter(
+            (d) =>
+                String(d.itemType) === data.itemType &&
+                String(d.itemId) === data.itemId
+        );
     }
+
+    if (existingDocs.length > 0) {
+        await databases.updateDocument(
+            params.databaseId,
+            params.plansId,
+            existingDocs[0].$id,
+            data
+        );
+        return;
+    }
+
+    await databases.createDocument(
+        params.databaseId,
+        params.plansId,
+        ID.unique(),
+        data,
+        [
+            Permission.read(Role.user(data.userId)),
+            Permission.update(Role.user(data.userId)),
+            Permission.delete(Role.user(data.userId)),
+        ]
+    );
 }
 
-// DRIVER SIDE: Accept or Reject a request
+// Helper: Find listing in preferred collection, falling back to the other for legacy requests
+async function findListingDocument(
+    databases: Databases,
+    databaseId: string,
+    listingId: string,
+    preferredType: ListingType,
+    hotelsId: string,
+    listingsId: string
+) {
+    const primaryCol = preferredType === "hotel" ? hotelsId : listingsId;
+    const fallbackCol = preferredType === "hotel" ? listingsId : hotelsId;
+
+    let primaryErr = "";
+    let fallbackErr = "";
+
+    try {
+        const doc = await databases.getDocument(databaseId, primaryCol, listingId);
+        return { doc, collectionId: primaryCol, resolvedType: preferredType };
+    } catch (err) {
+        primaryErr = err instanceof Error ? err.message : String(err);
+    }
+
+    const fallbackType: ListingType =
+        preferredType === "hotel" ? "vehicle" : "hotel";
+
+    try {
+        const doc = await databases.getDocument(databaseId, fallbackCol, listingId);
+        return { doc, collectionId: fallbackCol, resolvedType: fallbackType };
+    } catch (err) {
+        fallbackErr = err instanceof Error ? err.message : String(err);
+    }
+
+    throw new Error(
+        `[lookup] db=${databaseId} id=${listingId} | primary(${primaryCol}): ${primaryErr} | fallback(${fallbackCol}): ${fallbackErr}`
+    );
+}
+
+// DRIVER / HOTELIER: Accept or Reject request + add to customer's trip_plans
 export async function updateBookingRequestStatus(
     requestId: string,
     status: "accepted" | "rejected"
@@ -173,12 +344,23 @@ export async function updateBookingRequestStatus(
         return { ok: false as const, error: "Not authenticated." };
     }
 
-    const { databaseId, listingsId, hotelsId, requestsId } = getDbConfig();
+    const { databaseId, listingsId, hotelsId, requestsId, plansId } =
+        getDbConfig();
     const { databases } = await createAdminClient();
 
+    let reqDoc: Record<string, unknown>;
     try {
-        const reqDoc = await databases.getDocument(databaseId, requestsId as string, requestId);
+        const doc = await databases.getDocument(databaseId, requestsId, requestId);
+        reqDoc = doc as unknown as Record<string, unknown>;
+    } catch (err) {
+        return {
+            ok: false as const,
+            error: `[request] '${requestId}' not found in '${requestsId}': ${err instanceof Error ? err.message : String(err)
+                }`,
+        };
+    }
 
+    try {
         if (String(reqDoc.driverId) !== ownerId) {
             return { ok: false as const, error: "Unauthorized." };
         }
@@ -186,59 +368,152 @@ export async function updateBookingRequestStatus(
             return { ok: false as const, error: "Request already handled." };
         }
 
-        const listingType: ListingType =
+        const preferredType: ListingType =
             reqDoc.listingType === "hotel" ? "hotel" : "vehicle";
         const unitsRequested = Number(reqDoc.seatsRequested ?? 0);
+        const customerId = String(reqDoc.customerId ?? "");
+        const listingId = String(reqDoc.listingId ?? "");
 
-        if (status === "accepted") {
-            const targetCollectionId =
-                listingType === "hotel" ? hotelsId : listingsId;
-            const listing = await databases.getDocument(
-                databaseId,
-                targetCollectionId as string,
-                String(reqDoc.listingId)
-            );
-
-            if (listingType === "hotel") {
-                const availableRooms = Number(listing.availableRooms ?? 0);
-                if (availableRooms < unitsRequested) {
-                    return {
-                        ok: false as const,
-                        error: `Not enough rooms left (${availableRooms} available).`,
-                    };
-                }
-
-                await databases.updateDocument(
-                    databaseId,
-                    hotelsId as string,
-                    String(reqDoc.listingId),
-                    { availableRooms: availableRooms - unitsRequested }
-                );
-            } else {
-                const availableSeats = Number(listing.availableSeats ?? 0);
-                if (availableSeats < unitsRequested) {
-                    return {
-                        ok: false as const,
-                        error: `Not enough seats left (${availableSeats} available).`,
-                    };
-                }
-
-                await databases.updateDocument(
-                    databaseId,
-                    listingsId as string,
-                    String(reqDoc.listingId),
-                    { availableSeats: availableSeats - unitsRequested }
-                );
-            }
+        if (!listingId) {
+            return {
+                ok: false as const,
+                error: "Booking request is missing listingId.",
+            };
         }
 
-        await databases.updateDocument(databaseId, requestsId as string, requestId, { status });
+        let planWarning: string | null = null;
+
+        if (status === "accepted") {
+            // 1. Lookup listing
+            let listing: Record<string, unknown>;
+            let collectionId: string;
+            let resolvedType: ListingType;
+
+            try {
+                const found = await findListingDocument(
+                    databases,
+                    databaseId,
+                    listingId,
+                    preferredType,
+                    hotelsId,
+                    listingsId
+                );
+                listing = found.doc as unknown as Record<string, unknown>;
+                collectionId = found.collectionId;
+                resolvedType = found.resolvedType;
+            
+            } catch (err) {
+                return {
+                    ok: false as const,
+                    error: err instanceof Error ? err.message : String(err),
+                };
+            }
+
+            // 2. Deduct inventory
+            try {
+                if (resolvedType === "hotel") {
+                    const availableRooms = Number(listing.availableRooms ?? 0);
+                    if (availableRooms < unitsRequested) {
+                        return {
+                            ok: false as const,
+                            error: `Not enough rooms left (${availableRooms} available).`,
+                        };
+                    }
+
+                    await databases.updateDocument(databaseId, collectionId, listingId, {
+                        availableRooms: availableRooms - unitsRequested,
+                    });
+                } else {
+                    const availableSeats = Number(listing.availableSeats ?? 0);
+                    if (availableSeats < unitsRequested) {
+                        return {
+                            ok: false as const,
+                            error: `Not enough seats left (${availableSeats} available).`,
+                        };
+                    }
+
+                    await databases.updateDocument(databaseId, collectionId, listingId, {
+                        availableSeats: availableSeats - unitsRequested,
+                    });
+                }
+            } catch (err) {
+                return {
+                    ok: false as const,
+                    error: `[inventory] Failed updating ${collectionId}: ${err instanceof Error ? err.message : String(err)
+                        }`,
+                };
+            }
+
+            // 3. Mark request accepted FIRST so inventory is never double-deducted on retry
+            await databases.updateDocument(databaseId, requestsId, requestId, {
+                status: "accepted",
+            });
+
+            // 4. Sync to customer's trip_plans (non-fatal warning if schema/env fails)
+            try {
+                if (customerId && plansId) {
+                    const resolvedPrice = resolveListingPrice(
+                        listing,
+                        resolvedType,
+                        reqDoc
+                    );
+
+                    await syncAcceptedBookingToPlan(databases, {
+                        databaseId,
+                        plansId,
+                        userId: customerId,
+                        itemId: listingId,
+                        itemType: resolvedType,
+                        title:
+                            resolvedType === "hotel"
+                                ? `${String(listing.hotelName ?? "Hotel")} — ${String(
+                                    listing.roomTitle ?? "Room"
+                                )}`
+                                : `${String(listing.pickupPoint ?? "Pickup")} → ${String(
+                                    listing.endPoint ?? "Destination"
+                                )}`,
+                        subtitle:
+                            resolvedType === "hotel"
+                                ? `${String(listing.location ?? "")} • ${reqDoc.checkInDate && reqDoc.checkOutDate
+                                    ? `${reqDoc.checkInDate} → ${reqDoc.checkOutDate}`
+                                    : "Confirmed stay"
+                                }`
+                                : `${String(listing.vehicleType ?? "Vehicle")} • ${String(
+                                    listing.vehicleModel ?? ""
+                                )}`,
+                        price: resolvedPrice,
+                        quantity: unitsRequested,
+                        date:
+                            resolvedType === "hotel"
+                                ? String(reqDoc.checkInDate ?? "")
+                                : String(listing.availableDate ?? ""),
+                    });
+                }
+            } catch (err) {
+                planWarning = err instanceof Error ? err.message : String(err);
+                console.error("[trip_plans] Failed syncing plan:", planWarning);
+            }
+        } else {
+            await databases.updateDocument(databaseId, requestsId, requestId, {
+                status: "rejected",
+            });
+        }
 
         revalidatePath("/driver/dashboard");
         revalidatePath("/hotel/dashboard");
+        revalidatePath("/hotelier/dashboard");
         revalidatePath("/vehicle");
         revalidatePath("/hotel");
         revalidatePath("/booking");
+        revalidatePath("/planning");
+
+        if (planWarning) {
+            return {
+                ok: true as const,
+                warning: `Accepted, but failed adding to trip_plans: ${planWarning}`,
+            };
+        }
+
         return { ok: true as const };
     } catch (err) {
         return {
@@ -248,77 +523,26 @@ export async function updateBookingRequestStatus(
     }
 }
 
-// USER SIDE: Load booking requests sent by the logged-in user
-export async function getMyBookingRequests() {
-    const customerId = await getCurrentUserId();
-    if (!customerId) {
-        return {
-            ok: false as const,
-            error: "Please sign in to view your bookings.",
-            requests: [],
-        };
+// OWNER DASHBOARD: Incoming requests
+export async function getDriverBookingRequests() {
+    const ownerId = await getCurrentUserId();
+    if (!ownerId) {
+        return { ok: false as const, error: "Not authenticated.", requests: [] };
     }
 
-    const { databaseId, listingsId, requestsId } = getDbConfig();
-    const usersCollectionId =
-        process.env.APPWRITE_USERS_COLLECTION_ID ||
-        process.env.NEXT_PUBLIC_APPWRITE_USERS_COLLECTION_ID!;
-
+    const { databaseId, requestsId } = getDbConfig();
     const { databases } = await createAdminClient();
 
     try {
-        const res = await databases.listDocuments(databaseId, requestsId as string, [
-            Query.equal("customerId", customerId),
+        const res = await databases.listDocuments(databaseId, requestsId, [
+            Query.equal("driverId", ownerId),
             Query.orderDesc("$createdAt"),
         ]);
-
-        const requests = res.documents;
-        if (requests.length === 0) {
-            return { ok: true as const, requests: [] };
-        }
-
-        // Fetch matching listings (for route & driver phone) and drivers (for name)
-        const listingIds = [...new Set(requests.map((r) => String(r.listingId)).filter(Boolean))];
-        const driverIds = [...new Set(requests.map((r) => String(r.driverId)).filter(Boolean))];
-
-        const [listingsRes, usersRes] = await Promise.all([
-            listingIds.length > 0
-                ? databases.listDocuments(databaseId, listingsId as string, [
-                    Query.equal("$id", listingIds),
-                    Query.limit(100),
-                ])
-                : Promise.resolve({ documents: [] }),
-            driverIds.length > 0 && usersCollectionId
-                ? databases.listDocuments(databaseId, usersCollectionId, [
-                    Query.equal("authorId", driverIds),
-                    Query.limit(100),
-                ])
-                : Promise.resolve({ documents: [] }),
-        ]);
-
-        const listingMap = new Map(listingsRes.documents.map((doc) => [doc.$id, doc]));
-        const driverMap = new Map(
-            usersRes.documents.map((doc) => [String(doc.authorId ?? doc.$id), doc])
-        );
-
-        const enriched = requests.map((req) => {
-            const listing = listingMap.get(String(req.listingId));
-            const driver = driverMap.get(String(req.driverId));
-
-            return {
-                ...req,
-                pickupPoint: String(listing?.pickupPoint ?? "Unknown pickup"),
-                endPoint: String(listing?.endPoint ?? "Unknown destination"),
-                driverPhone: String(listing?.phone ?? "Not provided"),
-                driverName: String(driver?.name ?? "Driver"),
-            };
-        });
-
-        return { ok: true as const, requests: enriched };
+        return { ok: true as const, requests: res.documents };
     } catch (err) {
         return {
             ok: false as const,
-            error: err instanceof Error ? err.message : "Failed to load bookings.",
+            error: err instanceof Error ? err.message : "Failed to load requests.",
             requests: [],
         };
     }

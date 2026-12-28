@@ -1,19 +1,22 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { sendBookingRequest } from "@//app/actions/bookingActions";
+import { sendBookingRequest, type ListingType } from "@//app/actions/bookingActions";
 
 type Props = {
     listingId: string;
+    listingType?: ListingType;
     availableSeats: number;
     defaultName?: string;
 };
 
 export default function SendRequestButton({
     listingId,
+    listingType = "vehicle",
     availableSeats,
     defaultName = "",
 }: Props) {
+    const isHotel = listingType === "hotel";
     const [open, setOpen] = useState(false);
     const [isPending, startTransition] = useTransition();
     const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
@@ -21,6 +24,8 @@ export default function SendRequestButton({
     const [customerName, setCustomerName] = useState(defaultName);
     const [customerPhone, setCustomerPhone] = useState("");
     const [seatsRequested, setSeatsRequested] = useState(1);
+    const [checkInDate, setCheckInDate] = useState("");
+    const [checkOutDate, setCheckOutDate] = useState("");
 
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
@@ -29,9 +34,11 @@ export default function SendRequestButton({
         startTransition(async () => {
             const res = await sendBookingRequest({
                 listingId,
+                listingType,
                 customerName,
                 customerPhone,
                 seatsRequested,
+                ...(isHotel ? { checkInDate, checkOutDate } : {}),
             });
 
             if (!res.ok) {
@@ -40,6 +47,10 @@ export default function SendRequestButton({
             }
 
             setFeedback({ ok: true, text: "Request sent! Status is pending." });
+            setCustomerPhone("");
+            setSeatsRequested(1);
+            setCheckInDate("");
+            setCheckOutDate("");
             setOpen(false);
         });
     };
@@ -68,7 +79,9 @@ export default function SendRequestButton({
                         className="w-full max-w-md bg-white rounded-2xl p-5 space-y-4 shadow-xl"
                     >
                         <div className="flex items-center justify-between">
-                            <h3 className="font-bold text-gray-900 text-sm">Send Booking Request</h3>
+                            <h3 className="font-bold text-gray-900 text-sm">
+                                {isHotel ? "Send Hotel Booking Request" : "Send Booking Request"}
+                            </h3>
                             <button
                                 type="button"
                                 onClick={() => setOpen(false)}
@@ -93,13 +106,44 @@ export default function SendRequestButton({
                                 onChange={(e) => setCustomerPhone(e.target.value)}
                                 className="w-full px-3 py-2 rounded-xl border border-gray-200"
                             />
-                            <label>AvailableSeats : {availableSeats}</label>
+
+                            {isHotel && (
+                                <div className="grid grid-cols-2 gap-2">
+                                    <label className="text-xs text-gray-600 space-y-1">
+                                        <span>Check-in</span>
+                                        <input
+                                            type="date"
+                                            required
+                                            value={checkInDate}
+                                            onChange={(e) => setCheckInDate(e.target.value)}
+                                            className="w-full px-3 py-2 rounded-xl border border-gray-200 text-sm text-gray-900"
+                                        />
+                                    </label>
+                                    <label className="text-xs text-gray-600 space-y-1">
+                                        <span>Check-out</span>
+                                        <input
+                                            type="date"
+                                            required
+                                            value={checkOutDate}
+                                            onChange={(e) => setCheckOutDate(e.target.value)}
+                                            className="w-full px-3 py-2 rounded-xl border border-gray-200 text-sm text-gray-900"
+                                        />
+                                    </label>
+                                </div>
+                            )}
+
+                            <label className="block text-xs text-gray-600">
+                                {isHotel ? "Available Rooms" : "Available Seats"}: {availableSeats}
+                            </label>
                             <input
                                 type="number"
                                 min={1}
-                                max={availableSeats}
+                                max={Math.max(1, availableSeats)}
                                 value={seatsRequested}
-                                onChange={(e) => setSeatsRequested(Number(e.target.value) || 1)}
+                                onChange={(e) => {
+                                    const val = Number(e.target.value) || 1;
+                                    setSeatsRequested(Math.min(Math.max(1, val), Math.max(1, availableSeats)));
+                                }}
                                 className="w-full px-3 py-2 rounded-xl border border-gray-200"
                             />
                         </div>

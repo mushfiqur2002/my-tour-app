@@ -4,8 +4,8 @@ import Link from "next/link";
 import { useTransition, useState } from "react";
 import {
     deleteDriverListing,
-    updateBookingRequestStatus,
 } from "@//app/actions/driverListings";
+import { updateBookingRequestStatus } from "@//app/actions/bookingActions";
 
 export function ListingCardActions({ listingId }: { listingId: string }) {
     const [isPending, startTransition] = useTransition();

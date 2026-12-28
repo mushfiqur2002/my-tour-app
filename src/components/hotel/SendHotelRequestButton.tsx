@@ -25,7 +25,6 @@ export default function SendHotelRequestButton({
     const [roomsRequested, setRoomsRequested] = useState(1);
     const [checkInDate, setCheckInDate] = useState("");
     const [checkOutDate, setCheckOutDate] = useState("");
-    const [note, setNote] = useState("");
 
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
@@ -125,6 +124,7 @@ export default function SendHotelRequestButton({
                                     />
                                 </label>
                             </div>
+                            <label>AvailableRooms</label>
                             <input
                                 type="number"
                                 min={1}
@@ -134,13 +134,7 @@ export default function SendHotelRequestButton({
                                 className="w-full px-3 py-2 rounded-xl border border-gray-200"
                                 placeholder="Number of rooms"
                             />
-                            <textarea
-                                placeholder="Special request (e.g., extra bed, early check-in)"
-                                value={note}
-                                onChange={(e) => setNote(e.target.value)}
-                                rows={2}
-                                className="w-full px-3 py-2 rounded-xl border border-gray-200"
-                            />
+                          
                         </div>
 
                         <div className="flex justify-end gap-2">

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { updateBookingRequestStatus } from "@//app/actions/bookingActions";
 
 export default function RequestStatusButtons({
@@ -10,6 +11,7 @@ export default function RequestStatusButtons({
     requestId: string;
     status: string;
 }) {
+    const router = useRouter();
     const [isPending, startTransition] = useTransition();
     const [error, setError] = useState<string | null>(null);
 
@@ -17,8 +19,8 @@ export default function RequestStatusButtons({
         return (
             <span
                 className={`px-3 py-1 rounded-full text-xs font-semibold capitalize ${status === "accepted"
-                    ? "bg-green-100 text-green-800"
-                    : "bg-red-100 text-red-700"
+                        ? "bg-green-100 text-green-800"
+                        : "bg-red-100 text-red-700"
                     }`}
             >
                 {status}
@@ -30,7 +32,11 @@ export default function RequestStatusButtons({
         setError(null);
         startTransition(async () => {
             const res = await updateBookingRequestStatus(requestId, nextStatus);
-            if (!res.ok) setError(res.error);
+            if (!res.ok) {
+                setError(res.error);
+                return;
+            }
+            router.refresh();
         });
     };
 

@@ -7,11 +7,11 @@ import { Compass, Menu, X, LogOut, User } from "lucide-react";
 
 const userNavbarLinks = [
     { name: "home", href: "/" },
-    { name: "agency", href: "/agency" },
+    { name: "agency", href: "/group" },
     { name: "vehicle", href: "/vehicle" },
     { name: "hotel", href: "/hotel" },
     { name: "planning", href: "/planning" },
-    { name: "sharing", href: "/sharing" },
+    { name: "gallery", href: "/gallery" },
     { name: "booking", href: "/booking" },
 ];
 

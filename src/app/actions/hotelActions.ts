@@ -27,6 +27,8 @@ async function getCurrentUserId(): Promise<string | null> {
 }
 
 export type HotelInput = {
+    lng: number,
+    lat:number,
     hotelName: string;
     roomTitle: string;
     roomType: string;

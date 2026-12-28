@@ -67,12 +67,12 @@ function parseCoordinateInput(raw: string): number | null {
     const parsed = Number(trimmed);
     return Number.isFinite(parsed) ? parsed : null;
 }
-
-export default function MapLngLatForm({
-    onChangeCoords,
-}: {
+type MapLngLatFormProps = {
     onChangeCoords?: (coords: RouteCoordsState) => void;
-}) {
+    mapFor?: string;
+};
+
+export default function MapLngLatForm({ onChangeCoords, mapFor }: MapLngLatFormProps) {
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
     const [statusMessage, setStatusMessage] = useState<string | null>(null);
     const [activePin, setActivePin] = useState<"pickup" | "end">("pickup");
@@ -179,16 +179,20 @@ export default function MapLngLatForm({
                     >
                         Set Pick-up Pin
                     </button>
-                    <button
-                        type="button"
-                        onClick={() => setActivePin("end")}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer transition-colors ${activePin === "end"
-                            ? "bg-[#A1CB35]/20 border-[#A1CB35] text-[#1A2E05]"
-                            : "bg-white border-gray-200 text-gray-600"
-                            }`}
-                    >
-                        Set End Pin
-                    </button>
+                    {
+                        mapFor === "hotel" ? "" : (
+                            <button
+                                type="button"
+                                onClick={() => setActivePin("end")}
+                                className={`px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer transition-colors ${activePin === "end"
+                                    ? "bg-[#A1CB35]/20 border-[#A1CB35] text-[#1A2E05]"
+                                    : "bg-white border-gray-200 text-gray-600"
+                                    }`}
+                            >
+                                Set End Pin
+                            </button>
+                        )
+                    }
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -201,15 +205,19 @@ export default function MapLngLatForm({
                         <span className="h-2 w-2 rounded-full bg-[#A1CB35]" />
                         Pick-up: {pickupCoords ? `${pickupCoords.lat}, ${pickupCoords.lng}` : "Not set"}
                     </span>
-                    <span
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border ${endCoords
-                            ? "bg-[#5F8314]/15 border-[#5F8314]/40 text-[#1A2E05]"
-                            : "bg-gray-50 border-gray-200 text-gray-500"
-                            }`}
-                    >
-                        <span className="h-2 w-2 rounded-full bg-[#5F8314]" />
-                        End: {endCoords ? `${endCoords.lat}, ${endCoords.lng}` : "Not set"}
-                    </span>
+                    {
+                        mapFor === "hotel" ? "" : (
+                            <span
+                                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border ${endCoords
+                                    ? "bg-[#5F8314]/15 border-[#5F8314]/40 text-[#1A2E05]"
+                                    : "bg-gray-50 border-gray-200 text-gray-500"
+                                    }`}
+                            >
+                                <span className="h-2 w-2 rounded-full bg-[#5F8314]" />
+                                End: {endCoords ? `${endCoords.lat}, ${endCoords.lng}` : "Not set"}
+                            </span>
+                        )
+                    }
                     <span className="px-2.5 py-1 rounded-full bg-gray-100 text-gray-700 font-medium">
                         Route: {pickupCoords && endCoords ? "Connected" : "Waiting for 2 pins"}
                     </span>
@@ -274,7 +282,7 @@ export default function MapLngLatForm({
                     </div>
                 </div>
 
-                <div className="space-y-1.5">
+                {mapFor === "hotel" ? "" : (<div className="space-y-1.5">
                     <div className="flex items-center justify-between text-xs text-gray-600">
                         <span className="font-medium">End Point Coordinates</span>
                         {endCoords && (
@@ -322,7 +330,7 @@ export default function MapLngLatForm({
 
 
                     </div>
-                </div>
+                </div>)}
             </div>
 
             {errorMessage && <p className="text-sm text-red-600">{errorMessage}</p>}

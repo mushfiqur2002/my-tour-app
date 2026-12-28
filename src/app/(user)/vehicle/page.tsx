@@ -22,6 +22,7 @@ export default async function VehiclePage({ searchParams }: PageProps) {
         getSession(),
     ]);
 
+    console.log()
     const session = await getSession();
     const userRole = session?.role ?? "user";
 
@@ -100,13 +101,14 @@ export default async function VehiclePage({ searchParams }: PageProps) {
             )}
 
             {result.ok && result.listings.length > 0 && (
-                <div className="flex flex-wrap gap-4">
+                <div className="w-full grid grid-cols-1 md:grid-cols-3 gap-3">
                     {result.listings.map((item) => (
+
                         <Card
                             key={item.$id}
                             item={item}
                             userRole={userRole}
-                            defaultName={session?.name ?? ""}
+                            defaultName={item.authorId}
                         />
                     ))}
                 </div>

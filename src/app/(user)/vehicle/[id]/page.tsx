@@ -48,7 +48,16 @@ export default async function VehicleDetailsPage({ params }: PageProps) {
             </Link>
 
             <div className="w-full grid grid-cols-1 md:grid-cols-9 relative gap-6">
-                <div className="md:col-span-4">
+                <div className="md:col-span-4 flex flex-col">
+                    {item.imageUrl && (
+                        <div className="rounded-2xl overflow-hidden border border-gray-200 bg-white">
+                            <img
+                                src={item.imageUrl}
+                                alt={item.roomTitle || item.hotelName || "Hotel room"}
+                                className="w-full h-64 sm:h-72 object-cover"
+                            />
+                        </div>
+                    )}
                     <h2 className="text-sm font-bold text-gray-900 uppercase tracking-wide">
                         Route Map
                     </h2>

@@ -1,5 +1,7 @@
 import { getHotelById, type HotelInput } from "@//app/actions/hotelActions";
+import MapLngLatForm from "@//components/driver/MapLngLatForm";
 import HotelForm from "@//components/hotel/HotelForm";
+import { getSession } from "@//lib/auth";
 
 type PageProps = {
     searchParams: Promise<{ id?: string }>;
@@ -8,6 +10,9 @@ type PageProps = {
 export default async function HotelierFormPage({ searchParams }: PageProps) {
     const { id } = await searchParams;
 
+    const session = await getSession();
+    const hotelName = session?.name
+    console.log("session :", session)
     let initialData: Partial<HotelInput> | null = null;
     let notFound = false;
 
@@ -18,7 +23,8 @@ export default async function HotelierFormPage({ searchParams }: PageProps) {
         } else {
             const h = res.hotel;
             initialData = {
-                hotelName: String(h.hotelName ?? ""),
+                lng: Number(h.lat ?? 0),
+                lat: Number(h.lat ?? 0),
                 roomTitle: String(h.roomTitle ?? ""),
                 roomType: String(h.roomType ?? "deluxe"),
                 location: String(h.location ?? ""),
@@ -51,7 +57,17 @@ export default async function HotelierFormPage({ searchParams }: PageProps) {
                     Hotel listing not found.
                 </div>
             ) : (
-                <HotelForm hotelId={id} initialData={initialData} />
+                <div className="w-full mx-2 md:mx-6 grid grid-cols-1 md:grid-cols-9 gap-4">
+                    <div className="h-fit sticky top-22 md:col-span-4">
+                        <MapLngLatForm mapFor={"hotel"} />
+                    </div>
+                    <div className="md:col-span-5">
+                        <HotelForm
+                            hotelId={id}
+                            initialData={initialData}
+                            hotelName={hotelName ?? ""} />
+                    </div>
+                </div>
             )}
         </main>
     );

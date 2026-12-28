@@ -10,7 +10,7 @@ export default function HotelCardActions({ hotelId }: { hotelId: string }) {
     return (
         <div className="flex items-center gap-2 pt-2 border-t border-gray-100">
             <Link
-                href={`/hotel/form?id=${hotelId}`}
+                href={`/hotelier/form?id=${hotelId}`}
                 className="flex-1 text-center px-3 py-1.5 rounded-lg text-xs font-semibold border border-gray-200 text-gray-700 hover:bg-gray-50"
             >
                 Edit
